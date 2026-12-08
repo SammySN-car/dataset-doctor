@@ -76,6 +76,12 @@ dataset-doctor profile examples\sample.csv --format json > sample-report.json
 dataset-doctor profile examples\sample.csv --format html > sample-report.html
 ```
 
+The HTML report is a single file with no external scripts, fonts or images. It
+opens with a one-line verdict and the dataset's vital signs, lists findings
+with errors first, and shows a missing-values bar for every column. It follows
+the reader's light or dark setting and prints cleanly. JSON and HTML output is
+written as UTF-8, so non-ASCII column names survive redirection on Windows.
+
 ## Supported findings
 
 Dataset Doctor currently reports:

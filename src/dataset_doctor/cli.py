@@ -35,6 +35,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
+    # Write UTF-8 even when the console uses another code page (Windows), so a
+    # redirected JSON or HTML report keeps non-ASCII column names intact.
+    if args.format in {"json", "html"} and hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
     print(report)
     return 0
 
