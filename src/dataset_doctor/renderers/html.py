@@ -1,12 +1,26 @@
-"""Standalone HTML rendering for dataset profiles."""
+"""Standalone HTML rendering for dataset profiles.
+
+The report reads like a lab result: a diagnosis line at the top, the dataset's
+vital signs, the findings ordered by severity, and one row per column with a bar
+for how much of it is missing. It is one self-contained file (no scripts, fonts or
+images from elsewhere), prints cleanly, and follows the reader's light/dark setting.
+"""
 
 from html import escape
+from importlib import resources
 
 from dataset_doctor.models import DatasetProfile, Finding
+
+SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
+SEVERITY_LABEL = {"error": "Error", "warning": "Warning", "info": "Info"}
 
 
 class HTMLRenderError(ValueError):
     """Raised when a dataset profile cannot be rendered as HTML."""
+
+
+# The stylesheet lives next to this module and is inlined, so the report stays one file.
+STYLE = (resources.files(__package__) / "report.css").read_text(encoding="utf-8")
 
 
 def render_html(profile: DatasetProfile) -> str:
@@ -24,11 +38,13 @@ def render_html(profile: DatasetProfile) -> str:
         )
         if not column_rows:
             column_rows = (
-                '<tr><td colspan="5" class="empty-state">No columns</td></tr>'
+                '              <tr><td colspan="4" class="empty-state">'
+                "No columns</td></tr>"
             )
 
-        findings_markup = _findings_markup(profile)
         constant_columns = ", ".join(profile.constant_columns) or "None"
+        flag = profile.duplicate_row_count > 0
+        findings_markup = _findings_markup(profile)
 
         return f"""<!DOCTYPE html>
 <html lang="en">
@@ -37,146 +53,56 @@ def render_html(profile: DatasetProfile) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dataset Doctor Report</title>
   <style>
-    :root {{
-      color-scheme: light;
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-      color: #172033;
-      background: #f4f7fb;
-    }}
-    body {{
-      margin: 0;
-      padding: 2rem 1rem;
-    }}
-    main {{
-      max-width: 1100px;
-      margin: 0 auto;
-    }}
-    h1, h2 {{
-      color: #102a43;
-    }}
-    .summary {{
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 1rem;
-      margin: 1.5rem 0;
-    }}
-    .summary-card, .findings, .table-panel {{
-      background: #ffffff;
-      border: 1px solid #c9d5e3;
-      border-radius: 0.5rem;
-      box-shadow: 0 1px 2px rgba(16, 42, 67, 0.08);
-    }}
-    .summary-card {{
-      padding: 1rem;
-    }}
-    .summary-label {{
-      display: block;
-      color: #486581;
-      font-size: 0.875rem;
-    }}
-    .summary-value {{
-      display: block;
-      color: #102a43;
-      font-size: 1.5rem;
-      font-weight: 700;
-      margin-top: 0.25rem;
-    }}
-    .table-panel {{
-      overflow-x: auto;
-    }}
-    table {{
-      border-collapse: collapse;
-      min-width: 680px;
-      width: 100%;
-    }}
-    th, td {{
-      border-bottom: 1px solid #d9e2ec;
-      padding: 0.75rem;
-      text-align: left;
-      vertical-align: top;
-    }}
-    th {{
-      background: #e9f0f7;
-      color: #102a43;
-      font-weight: 700;
-    }}
-    tr:last-child td {{
-      border-bottom: 0;
-    }}
-    .findings {{
-      padding: 1rem;
-      margin-top: 1.5rem;
-    }}
-    .finding {{
-      border-left: 0.3rem solid #486581;
-      border-bottom: 1px solid #d9e2ec;
-      padding: 0.75rem 0.75rem 0.75rem 1rem;
-    }}
-    .finding:last-child {{
-      border-bottom: 0;
-    }}
-    .finding.warning {{
-      border-left-color: #9c6500;
-    }}
-    .finding.error {{
-      border-left-color: #b42318;
-    }}
-    .severity {{
-      font-weight: 700;
-      letter-spacing: 0.03em;
-    }}
-    .evidence {{
-      color: #486581;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      margin-top: 0.35rem;
-    }}
-    .empty-state {{
-      color: #486581;
-      text-align: center;
-    }}
-  </style>
+{STYLE}  </style>
 </head>
 <body>
   <main>
-    <h1>Dataset Doctor Report</h1>
-    <section class="summary" aria-label="Dataset summary">
-      <div class="summary-card">
-        <span class="summary-label">Rows</span>
-        <span class="summary-value">{profile.row_count}</span>
-      </div>
-      <div class="summary-card">
-        <span class="summary-label">Columns</span>
-        <span class="summary-value">{profile.column_count}</span>
-      </div>
-      <div class="summary-card">
-        <span class="summary-label">Duplicate rows</span>
-        <span class="summary-value">{profile.duplicate_row_count}</span>
-      </div>
-    </section>
+    <article class="sheet">
+      <header class="masthead">
+        <div>
+          <p class="kicker">Dataset Doctor &middot; data-quality report</p>
+          <h1>Dataset Doctor Report</h1>
+        </div>
+        {_diagnosis(profile)}
+      </header>
 
-    <section class="table-panel" aria-labelledby="columns-heading">
-      <h2 id="columns-heading">Column statistics</h2>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Column</th>
-            <th scope="col">Dtype</th>
-            <th scope="col">Missing</th>
-            <th scope="col">Missing %</th>
-            <th scope="col">Constant</th>
-          </tr>
-        </thead>
-        <tbody>
-{column_rows}
-        </tbody>
-      </table>
-    </section>
-    <p><strong>Constant columns:</strong> {escape(constant_columns)}</p>
+      <section aria-label="Dataset summary">
+        <dl class="vitals">
+{_vital("Rows", profile.row_count)}
+{_vital("Columns", profile.column_count)}
+{_vital("Duplicate rows", profile.duplicate_row_count, flag)}
+{_vital("Constant columns", len(profile.constant_columns))}
+        </dl>
+      </section>
 
-    <section class="findings" aria-labelledby="findings-heading">
-      <h2 id="findings-heading">Findings</h2>
+      <section aria-labelledby="findings-heading">
+        <h2 id="findings-heading">Findings</h2>
 {findings_markup}
-    </section>
+      </section>
+
+      <section aria-labelledby="columns-heading">
+        <h2 id="columns-heading">Column statistics</h2>
+        <div class="table-panel">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Column</th>
+                <th scope="col">Dtype</th>
+                <th scope="col">Missing</th>
+                <th scope="col">Constant</th>
+              </tr>
+            </thead>
+            <tbody>
+{column_rows}
+            </tbody>
+          </table>
+        </div>
+        <p class="constant-note"><strong>Constant columns:</strong>
+          {escape(constant_columns)}</p>
+      </section>
+    </article>
+    <footer>Generated by dataset-doctor. Counts are exact; percentages are
+      rounded to two places.</footer>
   </main>
 </body>
 </html>"""
@@ -186,6 +112,33 @@ def render_html(profile: DatasetProfile) -> str:
         ) from error
 
 
+def _vital(label: str, value: int, flag: bool = False) -> str:
+    value_class = "summary-value flag" if flag else "summary-value"
+    return (
+        f'          <div class="vital"><dt class="summary-label">{label}</dt>'
+        f'<dd class="{value_class}">{value}</dd></div>'
+    )
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _diagnosis(profile: DatasetProfile) -> str:
+    """One-line verdict from the findings that were already computed."""
+    errors = sum(1 for f in profile.findings if f.severity == "error")
+    warnings = sum(1 for f in profile.findings if f.severity == "warning")
+    if errors:
+        label = _plural(errors, "error")
+        if warnings:
+            label += f", {_plural(warnings, 'warning')}"
+        return f'<span class="diagnosis error">{label}</span>'
+    if warnings:
+        label = _plural(warnings, "warning")
+        return f'<span class="diagnosis warning">{label}</span>'
+    return '<span class="diagnosis healthy">No problems found</span>'
+
+
 def _column_row(
     name: str,
     dtype: str,
@@ -193,36 +146,63 @@ def _column_row(
     missing_percentage: float,
     is_constant: bool,
 ) -> str:
-    """Render one escaped column-statistics row."""
-    values = (
-        name,
-        dtype,
-        str(missing_count),
-        f"{missing_percentage:.2f}%",
-        "Yes" if is_constant else "No",
+    """Render one escaped column-statistics row with a missing-values bar."""
+    share = max(0.0, min(100.0, float(missing_percentage)))
+    bar_class = "bar none" if missing_count == 0 else "bar"
+    constant = (
+        '<span class="pill constant">Yes</span>'
+        if is_constant
+        else '<span class="pill varies">No</span>'
     )
-    return "          <tr>" + "".join(
-        f"<td>{escape(value)}</td>" for value in values
-    ) + "</tr>"
+    return (
+        "              <tr>"
+        f'<td class="name">{escape(name)}</td>'
+        f'<td class="dtype">{escape(dtype)}</td>'
+        f'<td><div class="missing"><span class="{bar_class}" role="img" '
+        f'aria-label="{share:.2f}% missing">'
+        f'<span style="width: {share:.2f}%"></span></span>'
+        f'<span class="num">{escape(str(missing_count))} &middot; '
+        f"{missing_percentage:.2f}%</span></div></td>"
+        f"<td>{constant}</td>"
+        "</tr>"
+    )
 
 
 def _findings_markup(profile: DatasetProfile) -> str:
-    """Render the findings section without recalculating findings."""
+    """Render the findings, most severe first, without recalculating them."""
     if not profile.findings:
-        return '      <p class="empty-state">No findings</p>'
+        return '        <p class="empty-state">No findings</p>'
 
-    return "\n".join(_finding_markup(finding) for finding in profile.findings)
+    for finding in profile.findings:
+        if finding.severity not in SEVERITY_ORDER:
+            raise HTMLRenderError(
+                f"Unsupported finding severity: {finding.severity!r}"
+            )
+    ordered = sorted(
+        enumerate(profile.findings),
+        key=lambda pair: (SEVERITY_ORDER[pair[1].severity], pair[0]),
+    )
+    tally = {
+        s: sum(1 for f in profile.findings if f.severity == s) for s in SEVERITY_ORDER
+    }
+    counts = ", ".join(
+        _plural(tally[s], SEVERITY_LABEL[s].lower())
+        for s in ("error", "warning", "info")
+        if tally[s]
+    )
+    items = "\n".join(_finding_markup(finding) for _, finding in ordered)
+    return (
+        f'        <p class="counts">{counts}</p>\n'
+        f'        <div class="findings">\n{items}\n        </div>'
+    )
 
 
 def _finding_markup(finding: Finding) -> str:
     """Render one escaped finding."""
-    if finding.severity not in {"info", "warning", "error"}:
-        raise HTMLRenderError(
-            f"Unsupported finding severity: {finding.severity!r}"
-        )
-
     location = (
-        f" — column: {escape(finding.column)}" if finding.column is not None else ""
+        f' <span class="where">in column {escape(finding.column)}</span>'
+        if finding.column is not None
+        else ""
     )
     evidence = ""
     if finding.details:
@@ -230,13 +210,11 @@ def _finding_markup(finding: Finding) -> str:
             f"{escape(str(key))}={escape(str(value))}"
             for key, value in finding.details.items()
         )
-        evidence = f'\n          <div class="evidence">Evidence: {details}</div>'
+        evidence = f'\n            <div class="evidence">Evidence: {details}</div>'
 
-    heading = (
-        f"{finding.severity.upper()} — "
-        f"{escape(finding.finding_id)}{location}"
-    )
-    return f"""      <article class="finding {finding.severity}">
-        <div class="severity">{heading}</div>
-        <div>{escape(finding.description)}</div>{evidence}
-      </article>"""
+    tag = f'<span class="tag {finding.severity}">{finding.severity.upper()}</span>'
+    finding_id = f'<span class="finding-id">{escape(finding.finding_id)}</span>'
+    return f"""          <article class="finding {finding.severity}">
+            <div class="severity">{tag}{finding_id}{location}</div>
+            <p class="description">{escape(finding.description)}</p>{evidence}
+          </article>"""
