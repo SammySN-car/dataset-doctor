@@ -31,28 +31,19 @@ def load_csv(path: str | PathLike[str]) -> pd.DataFrame:
             on_bad_lines="error",
         )
     except UnicodeDecodeError as error:
-        raise CSVLoadError(
-            f"CSV file is not valid UTF-8: {csv_path}. "
-            "Save the file as UTF-8 and try again."
-        ) from error
+        raise CSVLoadError(_not_utf8_message(csv_path)) from error
     except EmptyDataError as error:
-        raise CSVLoadError(
-            f"CSV file is empty: {csv_path}. "
-            "Provide a header row and at least one data row."
-        ) from error
+        raise CSVLoadError(_empty_message(csv_path)) from error
     except ParserError as error:
         raise CSVLoadError(
             f"CSV file is malformed: {csv_path}. "
             "Check delimiters, quoting, and row lengths."
         ) from error
     except OSError as error:
-        raise CSVLoadError(f"Could not read CSV file: {csv_path}: {error}") from error
+        raise CSVLoadError(_unreadable_message(csv_path, error)) from error
 
     if dataframe.empty:
-        raise CSVLoadError(
-            f"CSV file has a header but no data rows: {csv_path}. "
-            "Provide at least one data row."
-        )
+        raise CSVLoadError(_no_data_rows_message(csv_path))
 
     return dataframe
 
@@ -67,10 +58,7 @@ def _validate_csv_structure(csv_path: Path) -> None:
             try:
                 header = next(reader)
             except StopIteration as error:
-                raise CSVLoadError(
-                    f"CSV file is empty: {csv_path}. "
-                    "Provide a header row and at least one data row."
-                ) from error
+                raise CSVLoadError(_empty_message(csv_path)) from error
 
             duplicates = _duplicate_names(header)
             if duplicates:
@@ -99,22 +87,16 @@ def _validate_csv_structure(csv_path: Path) -> None:
                     )
 
             if data_row_count == 0:
-                raise CSVLoadError(
-                    f"CSV file has a header but no data rows: {csv_path}. "
-                    "Provide at least one data row."
-                )
+                raise CSVLoadError(_no_data_rows_message(csv_path))
     except UnicodeDecodeError as error:
-        raise CSVLoadError(
-            f"CSV file is not valid UTF-8: {csv_path}. "
-            "Save the file as UTF-8 and try again."
-        ) from error
+        raise CSVLoadError(_not_utf8_message(csv_path)) from error
     except csv.Error as error:
         raise CSVLoadError(
             f"CSV file is malformed: {csv_path}. "
             "Check delimiters and quoting."
         ) from error
     except OSError as error:
-        raise CSVLoadError(f"Could not read CSV file: {csv_path}: {error}") from error
+        raise CSVLoadError(_unreadable_message(csv_path, error)) from error
 
 
 def _duplicate_names(names: list[str]) -> list[str]:
@@ -126,3 +108,28 @@ def _duplicate_names(names: list[str]) -> list[str]:
             duplicates.append(name)
         seen.add(name)
     return duplicates
+
+
+def _not_utf8_message(csv_path: Path) -> str:
+    return (
+        f"CSV file is not valid UTF-8: {csv_path}. "
+        "Save the file as UTF-8 and try again."
+    )
+
+
+def _empty_message(csv_path: Path) -> str:
+    return (
+        f"CSV file is empty: {csv_path}. "
+        "Provide a header row and at least one data row."
+    )
+
+
+def _no_data_rows_message(csv_path: Path) -> str:
+    return (
+        f"CSV file has a header but no data rows: {csv_path}. "
+        "Provide at least one data row."
+    )
+
+
+def _unreadable_message(csv_path: Path, error: OSError) -> str:
+    return f"Could not read CSV file: {csv_path}: {error}"
