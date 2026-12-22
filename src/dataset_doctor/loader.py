@@ -55,10 +55,11 @@ def _validate_csv_structure(csv_path: Path) -> None:
             "r", encoding="utf-8-sig", newline=""
         ) as csv_file:
             reader = csv.reader(csv_file, strict=True)
-            try:
-                header = next(reader)
-            except StopIteration as error:
-                raise CSVLoadError(_empty_message(csv_path)) from error
+            # pandas skips blank lines before the header, so do the same here;
+            # otherwise the header would be read as zero columns.
+            header = next((row for row in reader if row), None)
+            if header is None:
+                raise CSVLoadError(_empty_message(csv_path))
 
             duplicates = _duplicate_names(header)
             if duplicates:
@@ -73,17 +74,12 @@ def _validate_csv_structure(csv_path: Path) -> None:
                 if not row:
                     continue
                 data_row_count += 1
-                if len(row) < len(header):
+                if len(row) != len(header):
+                    amount = "few" if len(row) < len(header) else "many"
                     raise CSVLoadError(
-                        f"CSV file has too few fields on data row "
-                        f"{reader.line_num}: expected {len(header)}, "
-                        f"found {len(row)}."
-                    )
-                if len(row) > len(header):
-                    raise CSVLoadError(
-                        f"CSV file has too many fields on data row "
-                        f"{reader.line_num}: expected {len(header)}, "
-                        f"found {len(row)}."
+                        f"CSV file has too {amount} fields on data row "
+                        f"{data_row_count} (line {reader.line_num}): "
+                        f"expected {len(header)}, found {len(row)}."
                     )
 
             if data_row_count == 0:
