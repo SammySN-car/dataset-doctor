@@ -36,10 +36,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     # Write UTF-8 even when the console uses another code page (Windows), so a
-    # redirected JSON or HTML report keeps non-ASCII column names intact.
-    if args.format in {"json", "html"} and hasattr(sys.stdout, "reconfigure"):
+    # redirected JSON or HTML report keeps non-ASCII column names intact. The
+    # terminal report keeps the console's encoding but replaces characters it
+    # cannot show instead of crashing with UnicodeEncodeError.
+    if hasattr(sys.stdout, "reconfigure"):
+        options = (
+            {"encoding": "utf-8"}
+            if args.format in {"json", "html"}
+            else {"errors": "replace"}
+        )
         try:
-            sys.stdout.reconfigure(encoding="utf-8")
+            sys.stdout.reconfigure(**options)
         except (OSError, ValueError):
             pass
     print(report)
