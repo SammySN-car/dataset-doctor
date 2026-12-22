@@ -125,3 +125,23 @@ def test_load_csv_rejects_malformed_input(tmp_path: Path) -> None:
 
     with pytest.raises(CSVLoadError, match="malformed"):
         load_csv(path)
+
+
+def test_load_csv_skips_blank_lines_before_header(tmp_path: Path) -> None:
+    path = tmp_path / "leading-blank.csv"
+    path.write_text("\n\nname,score\nAlice,10\n", encoding="utf-8")
+
+    result = load_csv(path)
+
+    assert list(result.columns) == ["name", "score"]
+    assert len(result) == 1
+
+
+def test_load_csv_reports_data_row_and_physical_line(tmp_path: Path) -> None:
+    path = tmp_path / "wide.csv"
+    path.write_text(
+        'name,notes\nAlice,"two\nlines"\nBob,ok,extra\n', encoding="utf-8"
+    )
+
+    with pytest.raises(CSVLoadError, match=r"data row 2 \(line 4\)"):
+        load_csv(path)

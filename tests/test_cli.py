@@ -1,4 +1,6 @@
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -152,3 +154,21 @@ def test_profile_help_output(capsys: pytest.CaptureFixture[str]) -> None:
     assert exception.value.code == 0
     assert "usage: dataset-doctor profile" in captured.out
     assert "Path to the CSV file." in captured.out
+
+
+def test_terminal_report_survives_console_without_unicode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "data.csv"
+    path.write_text("café,日付\n1,2\n3,4\n", encoding="utf-8")
+    buffer = io.BytesIO()
+    console = io.TextIOWrapper(buffer, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+
+    exit_code = main(["profile", str(path)])
+
+    console.flush()
+    output = buffer.getvalue().decode("cp1252")
+    assert exit_code == 0
+    assert "café" in output
+    assert "??" in output

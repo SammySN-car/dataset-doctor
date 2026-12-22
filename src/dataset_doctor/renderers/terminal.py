@@ -69,7 +69,9 @@ def render_terminal(profile: DatasetProfile) -> str:
 
 def _format_table_row(values: tuple[str, ...], widths: list[int]) -> str:
     """Format one row using the supplied column widths."""
-    return " | ".join(value.ljust(width) for value, width in zip(values, widths))
+    return " | ".join(
+        value.ljust(width) for value, width in zip(values, widths, strict=True)
+    )
 
 
 def _format_table_separator(widths: list[int]) -> str:

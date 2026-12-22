@@ -12,7 +12,6 @@ from importlib import resources
 from dataset_doctor.models import DatasetProfile, Finding
 
 SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
-SEVERITY_LABEL = {"error": "Error", "warning": "Warning", "info": "Info"}
 
 
 class HTMLRenderError(ValueError):
@@ -178,19 +177,13 @@ def _findings_markup(profile: DatasetProfile) -> str:
             raise HTMLRenderError(
                 f"Unsupported finding severity: {finding.severity!r}"
             )
-    ordered = sorted(
-        enumerate(profile.findings),
-        key=lambda pair: (SEVERITY_ORDER[pair[1].severity], pair[0]),
-    )
+    # sorted() is stable, so findings of equal severity keep their detection order.
+    ordered = sorted(profile.findings, key=lambda f: SEVERITY_ORDER[f.severity])
     tally = {
         s: sum(1 for f in profile.findings if f.severity == s) for s in SEVERITY_ORDER
     }
-    counts = ", ".join(
-        _plural(tally[s], SEVERITY_LABEL[s].lower())
-        for s in ("error", "warning", "info")
-        if tally[s]
-    )
-    items = "\n".join(_finding_markup(finding) for _, finding in ordered)
+    counts = ", ".join(_plural(n, s) for s, n in tally.items() if n)
+    items = "\n".join(_finding_markup(finding) for finding in ordered)
     return (
         f'        <p class="counts">{counts}</p>\n'
         f'        <div class="findings">\n{items}\n        </div>'

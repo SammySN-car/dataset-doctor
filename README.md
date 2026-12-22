@@ -103,11 +103,14 @@ A successful analysis exits with status 0 even when findings are present.
 CSV input must be UTF-8, may include a UTF-8 BOM, and must contain a header and
 at least one data row. Quoted commas and quoted fields containing embedded
 newlines are supported. Duplicate column names, including repeated empty
-header names, are rejected. Data rows with fewer or more fields than the
-header are rejected. Blank fields are interpreted as missing values by pandas.
+header names, are rejected. Blank lines before the header are skipped. Data
+rows with fewer or more fields than the header are rejected; the error names
+the data row and its line in the file. Blank fields are interpreted as missing values by pandas.
 Input files are never modified.
 
 Expected input errors are reported concisely on stderr without a traceback.
+On a console that cannot show some characters of a column name, the terminal
+report replaces them with `?`; JSON and HTML output is always UTF-8.
 
 ## Development
 
@@ -123,8 +126,9 @@ Run Ruff:
 ruff check .
 ```
 
-GitHub Actions runs the same installation, test, and Ruff checks on every
-push and pull request using the minimum supported Python version.
+GitHub Actions runs Ruff, the test suite on Python 3.10 to 3.13, and a smoke
+run of all three report formats on `examples/sample.csv` for every push and
+pull request.
 
 The package uses a `src/` layout and exposes the `dataset-doctor` console
 script. Module invocation is also available:
